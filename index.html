@@ -20,13 +20,19 @@
 <noscript>Для просмотра нужен JavaScript.</noscript>
 <script>
 (async () => {
-  const lock = document.getElementById('lock'), k = (location.hash.match(/^#([0-9a-f]{32})(?![0-9a-f])/) || [])[1];
+  const lock = document.getElementById('lock'), k = (location.hash.match(/^#([0-9a-f]{32}|[2-9a-z]{8})(?![0-9a-z])/i) || [])[1];
   if (!k) { lock.textContent = 'Открой сайт по полной ссылке из чата'; return; }
   try {
     const r = await fetch('data.bin', { cache: 'no-cache' }); if (!r.ok) throw Error(r.status);
-    const b = new Uint8Array(await r.arrayBuffer()), raw = Uint8Array.from(k.match(/../g), h => parseInt(h, 16));
+    const b = new Uint8Array(await r.arrayBuffer()), S = crypto.subtle; let raw;
+    if (k.length === 32) raw = Uint8Array.from(k.match(/../g), h => parseInt(h, 16));
+    else {
+      const m = await S.importKey('raw', new TextEncoder().encode(k.toLowerCase()), 'PBKDF2', false, ['deriveKey']);
+      const w = await S.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: b.slice(0, 16), iterations: 600000 }, m, { name: 'AES-GCM', length: 128 }, false, ['decrypt']);
+      raw = await S.decrypt({ name: 'AES-GCM', iv: b.slice(16, 28) }, w, b.slice(28, 60));
+    }
     const key = await crypto.subtle.importKey('raw', raw, 'AES-GCM', false, ['decrypt']);
-    const d = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(0, 12) }, key, b.slice(12))));
+    const d = JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: b.slice(60, 72) }, key, b.slice(72))));
     window.WK = k + '.'; window.AVA = {};
     for (const n in d.ava) AVA[n] = URL.createObjectURL(new Blob([Uint8Array.from(atob(d.ava[n]), c => c.charCodeAt(0))], { type: 'image/jpeg' }));
     document.title = d.title;
